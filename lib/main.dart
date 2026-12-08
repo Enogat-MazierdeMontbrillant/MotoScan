@@ -5,7 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
+import 'garage_page.dart';
+import 'garage_storage.dart';
 import 'moto_api.dart';
+import 'moto_fiche_tile.dart';
 
 void main() => runApp(const MotoScan());
 
@@ -35,7 +38,7 @@ class _AccueilState extends State<Accueil> {
   String mime = 'image/jpeg';
   String message = '';
   bool chargement = false;
-  List<dynamic> motos = [];
+  List<Map<String, dynamic>> motos = [];
 
   @override
   void dispose() {
@@ -146,12 +149,32 @@ class _AccueilState extends State<Accueil> {
       if (!mounted) return;
       motos = resultats;
       if (motos.isEmpty) message = 'Aucune fiche trouvée. Essaie sans année.';
+      if (motos.isNotEmpty) {
+        try {
+          final garage = await chargerGarage();
+          for (final moto in motos) {
+            final cle = _cleMoto(moto);
+            final index = garage.indexWhere((existante) => _cleMoto(existante) == cle);
+            if (index == -1) {
+              garage.add(moto);
+            } else {
+              garage[index] = moto;
+            }
+          }
+          await enregistrerGarage(garage);
+        } catch (e) {
+          message = 'Résultats affichés, mais impossible de les enregistrer dans le garage : $e';
+        }
+      }
     } catch (e) {
       afficherErreur(e);
     } finally {
       if (mounted) setState(() => chargement = false);
     }
   }
+
+  String _cleMoto(Map<String, dynamic> moto) =>
+      '${moto['make'] ?? ''}|${moto['model'] ?? ''}|${moto['year'] ?? ''}'.toLowerCase().trim();
 
   Widget champ(TextEditingController controleur, String titre) => TextField(
     controller: controleur,
@@ -162,19 +185,19 @@ class _AccueilState extends State<Accueil> {
 
   @override
   Widget build(BuildContext context) {
-    const champs = {
-      'type': 'Catégorie',
-      'displacement': 'Cylindrée',
-      'engine': 'Moteur',
-      'power': 'Puissance',
-      'torque': 'Couple',
-      'gearbox': 'Boîte de vitesses',
-      'total_weight': 'Poids',
-      'seat_height': 'Hauteur de selle',
-      'fuel_capacity': 'Réservoir',
-    };
     return Scaffold(
-      appBar: AppBar(title: const Text('MotoScan')),
+      appBar: AppBar(
+        title: const Text('MotoScan'),
+        actions: [
+          IconButton(
+            tooltip: 'Mon garage',
+            icon: const Icon(Icons.garage_outlined),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute<void>(builder: (_) => const GaragePage())),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(20),
@@ -225,23 +248,7 @@ class _AccueilState extends State<Accueil> {
             ),
             if (chargement) const LinearProgressIndicator(),
             if (message.isNotEmpty) Semantics(liveRegion: true, child: Text(message)),
-            for (final moto in motos)
-              ExpansionTile(
-                title: Text('${moto['make']} ${moto['model']}'),
-                subtitle: Text('Année : ${moto['year'] ?? 'non renseignée'}'),
-                children: [
-                  for (final champ in champs.entries)
-                    ListTile(
-                      dense: true,
-                      title: Text(champ.value),
-                      subtitle: Text(
-                        '${moto[champ.key] ?? ''}'.trim().isEmpty
-                            ? 'Non renseigné'
-                            : '${moto[champ.key]}',
-                      ),
-                    ),
-                ],
-              ),
+            for (final moto in motos) MotoFicheTile(moto: moto),
             const SizedBox(height: 16),
             const Text(
               'Données : API Ninjas • api-ninjas.com\n'

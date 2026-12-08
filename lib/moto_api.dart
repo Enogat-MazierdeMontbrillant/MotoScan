@@ -127,7 +127,7 @@ class MotoApi {
   }
 
   // Les fiches proviennent de la base API Ninjas.
-  Future<List<dynamic>> chercher(String marque, String modele, String annee) async {
+  Future<List<Map<String, dynamic>>> chercher(String marque, String modele, String annee) async {
     if ((!kIsWeb || !utiliserFonctionsNetlify) && ninjasKey.isEmpty) {
       throw Exception('Configure NINJAS_API_KEY puis relance l’application.');
     }
@@ -158,7 +158,7 @@ class MotoApi {
     if (donnees is! List || donnees.any((moto) => moto is! Map)) {
       throw const FormatException();
     }
-    return donnees;
+    return donnees.map((moto) => Map<String, dynamic>.from(moto as Map)).toList();
   }
 
   dynamic lireReponse(http.Response reponse, String service) {
